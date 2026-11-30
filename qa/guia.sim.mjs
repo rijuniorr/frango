@@ -224,6 +224,20 @@ if (times.length) ok('tempo até a foto (mediana / pior)', times[Math.floor(time
   }
   ok('de costas com rosto inventado: pede pra virar no máx. 2× e tira a foto', shot != null && said.filter(c => c === 'vcos').length <= 2, said.join(' '))
 }
+// feedback 30/nov: já de costas e ela pediu "vire de costas" de novo. Com o aviso da troca, não pode repetir.
+{
+  const P = { ...ideal('costas'), X: 0.2, hard: true }
+  const g = new Guide('costas', null, true, DUR, 0, 'vcos')
+  const said = []; let shot = null, pend = null
+  for (let t = 0; t < 40000 && shot == null; t += 90) {
+    if (pend && t >= pend.at) { obey(P, pend.clip, g); pend = null }
+    const pose = render(P, true); for (const i of [0, 2, 5]) pose[i][2] = 0.97 // rosto inventado o tempo todo
+    const o = g.feed(pose, t)
+    if (o.say) { said.push(o.say); if (o.say !== 'vcos') pend = { at: t + (DUR[o.say] ?? 1.2) * 1000 + 500, clip: o.say } }
+    if (o.shoot) shot = t
+  }
+  ok('já de costas depois do aviso: "vire de costas" 1× só (o aviso) e tira a foto', shot != null && said.filter(c => c === 'vcos').length === 1, said.join(' '))
+}
 // molde ruim (foto de rosto colado) não vira alvo
 {
   const close = render({ X: 0, Z: 0.45, Hc: 1.5, ori: 'frente', dir: 1 }, true, 0)

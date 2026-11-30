@@ -3,13 +3,24 @@ import { useEffect, useRef, useState } from 'react'
 
 // ---- som: Web Audio (no iPhone só toca depois de um toque na tela → unlock() no primeiro toque)
 let ac: AudioContext | null = null
-export function unlockAudio() {
+export function unlockAudio(e?: Event) {
   try {
+    // toque no botão da câmera: liga o "toca no silencioso" ANTES de destravar (o iPhone fixa o modo nessa hora)
+    if ((e?.target as Element | null)?.closest?.('.fab, .cam')) loudOn = true
     ac ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)()
+    if (loudOn) loud(true) // reforça dentro do toque (o iPhone às vezes só aceita trocar aqui)
     if (ac.state !== 'running') ac.resume()
     // iPhone: um som mudo dentro do toque "destrava" o alto-falante
     const b = ac.createBuffer(1, 1, 22050), s = ac.createBufferSource(); s.buffer = b; s.connect(ac.destination); s.start(0)
   } catch { /* sem som */ }
+}
+// iPhone: o Web Audio fica MUDO com a chave de silencioso (som de "jogo"). 'playback' = toca como música, mesmo no
+// silencioso (Safari/iOS 17+). Só enquanto a câmera do check-in está aberta; fechou, volta pro normal.
+let loudOn = false
+export function loud(on: boolean) {
+  loudOn = on
+  const s = (navigator as unknown as { audioSession?: { type: string } }).audioSession
+  if (s) try { s.type = on ? 'playback' : 'auto' } catch { /* navegador sem suporte */ }
 }
 export const audioOn = () => ac?.state === 'running'
 export const audioCtx = () => ac

@@ -224,7 +224,7 @@ export class Guide {
     const known = this.votes.length - n(null)
     // de costas, se já pediu 2× pra virar e o detector continua "vendo rosto", é rosto inventado: ignora
     // frente: rosto CLARO na maioria (meio visível conta contra)
-    const wrong = this.turns < MAX_TURN && known >= (this.angle === 'frente' ? 3 : 4) && (this.angle === 'frente' ? n('frente') * 2 < known : this.angle === 'lado' ? n('lado') * 2 < known : n('frente') >= 4 || n('lado') >= 4)
+    const wrong = this.turns < MAX_TURN && known >= (this.angle === 'frente' ? 3 : 4) && (this.angle === 'frente' ? n('frente') * 2 < known : this.angle === 'lado' ? n('lado') * 2 < known : (n('frente') >= 4 && this.turns === 0) || n('lado') >= 4) // costas: "rosto" só conta se ninguém pediu pra virar ainda (o detector inventa rosto nas costas)
     if (this.angle === 'lado' && this.votes[this.votes.length - 1] === 'lado') { const f = faceRaw(p, this.mirror); if (f) { this.lastDir = f; this.dirSure = true } } // só lê o lado com a pessoa de perfil
     const s = mid(p, SH), h = mid(p, HIP)
     const tor = torsoOf(p)

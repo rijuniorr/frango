@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Ctx } from './App'
 import { sb, hap, iso, monday, shrink, nice, ANGLES, type Angle, type Checkin } from './lib'
 import { Ruler, Hold, useBack, Sheet } from './ui'
-import { unlockAudio, beep, tone } from './level'
+import { unlockAudio, beep, tone, loud } from './level'
 import { loadPose, releasePose, detectVideo, detectPhoto, toCrop, type Pose, type Ang } from './pose'
 import { Guide, turnClip } from './guide'
 import { loadVoice, say, hush, durations, speakingUntil } from './voice'
@@ -108,7 +108,7 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
     else loadPose().then(m => { if (dead) return; lmk = m; raf = requestAnimationFrame(tick) }).catch(() => {})
     return () => { dead = true; cancelAnimationFrame(raf); tone(false); setSense(null); setGcount(0); guide.current = null }
   }, [step, facing])
-  useEffect(() => () => { releasePose(); tone(false); hush() }, [])
+  useEffect(() => { loud(true); return () => { loud(false); releasePose(); tone(false); hush() } }, []) // som no iPhone mesmo no silencioso
   // pose livre: 10 s sozinho, sem clicar em nada
   useEffect(() => {
     if (step !== 'cam' || angle !== 'livre' || shots.livre || err) return
@@ -243,7 +243,7 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
   return (
     <div className="overlay">
       {step === 'cam' ? (
-        <div className="cam" onPointerDown={unlockAudio}>
+        <div className="cam" onPointerDown={() => unlockAudio()}>
           <div className="cam-top">
             <button className="ib" onClick={close}>Fechar</button>
             <span className="pill">{n}/{ANGLES.length} fotos</span>
