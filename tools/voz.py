@@ -25,7 +25,7 @@ FALAS = {
     "per1": "Chegue mais perto do celular.", "per2": "Aproxime-se mais.", "perp": "Só um pouquinho mais perto.",
     "lon1": "Afaste-se do celular.", "lon2": "Afaste-se mais.", "lonp": "Só um pouquinho mais longe.",
     # celular
-    "celc": "Levante um pouco o celular.", "celb": "Abaixe um pouco o celular.",
+    "incc": "Incline o celular um pouco para cima.", "incb": "Incline o celular um pouco para baixo.",
     # virar
     "vfre": "Fique de frente para o celular.", "vlad": "Agora, fique de lado.", "vcos": "Agora, vire de costas.",
     # estado

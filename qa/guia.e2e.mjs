@@ -11,18 +11,19 @@ const world = () => {
   const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(2 * Math.PI * rnd())
   const TV = Math.tan(30 * Math.PI / 180)
   // começa fora do lugar: 45 cm pro lado, longe, celular baixo
-  const P = window.__P = { X: 0.45, Z: 2.6, Hc: 0.85, ori: 'frente', dir: -1 }
-  const project = (X, Y, Z) => [0.5 + (X / Z) / (2 * 0.75 * TV), 0.5 + ((P.Hc - Y) / Z) / (2 * TV)]
+  const P = window.__P = { X: 0.45, Z: 2.6, Hc: 0.85, ori: 'frente', dir: -1, pitch: 0.12 } // celular apoiado inclinado
+  const project = (X, Y, Z) => [0.5 + (X / Z) / (2 * 0.75 * TV), 0.5 + Math.tan(Math.atan2(P.Hc - Y, Z) + (P.pitch ?? 0)) / (2 * TV)]
   window.__fakePose = () => {
     const pose = Array.from({ length: 33 }, () => [0.5, 0.5, 0])
-    const sw = P.ori === 'lado' ? 0.05 : 0.2, hw = P.ori === 'lado' ? 0.04 : 0.15
+    const hard = P.ori === 'costas', nz = hard ? 0.012 : 0.006 // de costas: esqueleto ruim como no celular do Ricardo
+    const sw = P.ori === 'lado' ? 0.05 : hard ? 0.07 + rnd() * 0.15 : 0.2, hw = P.ori === 'lado' ? 0.04 : 0.15
     const fwd = P.ori === 'lado' ? P.dir : 0, r = P.ori === 'frente' ? -1 : 1
     const pts = { 0: [fwd * 0.1, 1.62], 2: [fwd * 0.08 - r * 0.03, 1.66], 5: [fwd * 0.08 + r * 0.03, 1.66], 11: [-r * sw, 1.45], 12: [r * sw, 1.45], 23: [-r * hw, 0.95], 24: [r * hw, 0.95], 25: [-r * hw, 0.5], 26: [r * hw, 0.5], 27: [-r * hw, 0.08], 28: [r * hw, 0.08], 29: [-r * hw - fwd * 0.05, 0.03], 30: [r * hw - fwd * 0.05, 0.03], 31: [-r * hw + fwd * 0.15, 0.03], 32: [r * hw + fwd * 0.15, 0.03] }
     for (const [i, [dx, y]] of Object.entries(pts)) {
-      let [x, yy] = project(P.X + dx, y, P.Z); x += gauss() * 0.006; yy += gauss() * 0.006
+      let [x, yy] = project(P.X + dx, y, P.Z); x += gauss() * nz; yy += gauss() * nz
       const inside = x > -0.02 && x < 1.02 && yy > -0.02 && yy < 1.02
       let v = inside ? 0.95 : 0.15
-      if (+i <= 5) v = !inside ? 0.1 : P.ori === 'frente' ? 0.99 : P.ori === 'lado' ? 0.9 : 0.2 + rnd() * 0.55
+      if (+i <= 5) v = !inside ? 0.1 : P.ori === 'frente' ? 0.99 : P.ori === 'lado' ? 0.9 : 0.2 + rnd() * 0.78
       pose[i] = [1 - x, yy, v] // câmera da frente: tela espelhada
     }
     return pose
@@ -37,8 +38,8 @@ const world = () => {
     if (clip.startsWith('tra')) P.X -= P.dir * step * k
     if (clip.startsWith('per')) P.Z -= step * 1.2 * k
     if (clip.startsWith('lon')) P.Z += step * 1.2 * k
-    if (clip === 'celc') P.Hc += 0.1 * k
-    if (clip === 'celb') P.Hc -= 0.1 * k
+    if (clip === 'incc') P.pitch = (P.pitch ?? 0) + 0.09 * k
+    if (clip === 'incb') P.pitch = (P.pitch ?? 0) - 0.09 * k
     if (clip === 'vfre') P.ori = 'frente'
     if (clip === 'vlad') P.ori = 'lado'
     if (clip === 'vcos') P.ori = 'costas'

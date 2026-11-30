@@ -146,7 +146,8 @@ export const round = (p: Pose): Pose => p.map(([x, y, v]) => [+x.toFixed(3), +y.
 // ---- modelo (carrega só quando a câmera abre; falhou = o check-in segue sem o sensor)
 const VER = '1.2.3'
 const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VER}/wasm`
-const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task'
+// full (não lite): esqueleto bem mais firme de costas e de lado (30/nov: o lite "espremia" os ombros de costas). ~9 MB, baixa 1× só.
+const MODEL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task'
 type Landmarker = import('@mediapipe/tasks-vision').PoseLandmarker
 let loading: Promise<Landmarker> | null = null
 export function loadPose() {
