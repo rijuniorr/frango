@@ -3,7 +3,9 @@ import type { Ctx } from './App'
 import { sb, hap, iso, monday, shrink, nice, ANGLES, type Angle, type Checkin } from './lib'
 import { Ruler, Hold, useBack, Sheet } from './ui'
 import { unlockAudio, beep, tone } from './level'
-import { loadPose, releasePose, detectVideo, detectPhoto, toCrop, easyScore, orient, turnHint, type Pose, type Ang } from './pose'
+import { loadPose, releasePose, detectVideo, detectPhoto, toCrop, type Pose, type Ang } from './pose'
+import { Guide, turnClip } from './guide'
+import { loadVoice, say, hush, durations, speakingUntil } from './voice'
 import { nowWeight } from './Feed'
 import Cropper from './Cropper'
 
@@ -12,8 +14,7 @@ const p = { sh: 46, wa: 33, hi: 34, ar: 18 }, c = 100
 const BODY = `M${c-11} 76C${c-20} 84 ${c-p.sh+8} 86 ${c-p.sh} 98L${c-p.sh-24} 198C${c-p.sh-24} 204 ${c-p.sh-24+p.ar} 206 ${c-p.sh-22+p.ar} 200L${c-p.sh+12} 126C${c-p.wa-4} 156 ${c-p.wa} 178 ${c-p.wa} 200L${c-p.hi} 246L${c-25} 376H${c-7}L${c} 266L${c+7} 376H${c+25}L${c+p.hi} 246L${c+p.wa} 200C${c+p.wa} 178 ${c+p.wa+4} 156 ${c+p.sh-12} 126L${c+p.sh+22-p.ar} 200C${c+p.sh+24-p.ar} 206 ${c+p.sh+24} 204 ${c+p.sh+24} 198L${c+p.sh} 98C${c+p.sh-8} 86 ${c+20} 84 ${c+11} 76Z`
 
 type Shot = { blob: Blob; url: string }
-const HOLD_MS = 3000 // tempo parado no alvo (tom contínuo) até a foto sair sozinha
-const PAUSE_MS = 4000 // depois de uma foto: tempo pra virar pro próximo ângulo
+const PAUSE_MS = 1300 // depois de uma foto: "Foto tirada!" (aí a guia do próximo ângulo fala "Agora, fique de lado" e espera virar)
 
 export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx & { close: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -40,6 +41,9 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
   const [tips, setTips] = useState(() => { try { return !localStorage.getItem('frango.dicas3') } catch { return false } })
   const [sense, setSense] = useState<{ score: number; hint: string; ok: boolean; on: number; live: Pose | null } | null>(null)
   const meta = useRef<Partial<Record<Angle, { pose: Pose | null; lum: number }>>>({})
+  const [voz, setVoz] = useState(() => { try { return localStorage.getItem('frango.voz') !== '0' } catch { return true } })
+  const [gcount, setGcount] = useState(0) // 3-2-1 da guia (só mostra; não trava o sensor)
+  const guide = useRef<Guide | null>(null)
   useBack(close)
 
   // referência = pose da foto mais antiga desse ângulo (a 1ª vez usa um alvo padrão, bem solto)
@@ -48,58 +52,67 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
   const prevPath = [...mine].reverse().find(x => x.photos[angle] && x.week !== week)?.photos[angle]
   const ghost = prevPath ? data.urls[prevPath] : undefined
 
-  const L = useRef({ angle, ref: refPose, facing, hold: false, done: false, shoot: () => {} })
-  L.current = { angle, ref: refPose, facing, hold: count > 0 || !!crop || tips, done: !!shots[angle], shoot }
+  const L = useRef({ angle, ref: refPose, facing, hold: false, done: false, shoot: () => {}, voz, shots })
+  L.current = { angle, ref: refPose, facing, hold: count > 0 || !!crop || tips, done: !!shots[angle], shoot, voz, shots }
   const pauseUntil = useRef(0)
 
-  // ---- câmera de ré: bip mais rápido conforme encaixa; no alvo, tom contínuo; 3 s parado → foto sozinha
+  // ---- guia por voz (src/guide.ts): fala o que corrigir, uma frase por vez; no alvo "Perfeito! Fique parado", 3-2-1 e foto.
+  // Voz desligada: mesma guia, só que com os bips da câmera de ré.
   useEffect(() => {
     if (step !== 'cam') return
-    let dead = false, raf = 0, last = 0, onSince = 0, nextBeep = 0
-    let score = -1, smooth = 0
-    const seen: (Ang | null)[] = [] // últimas leituras de frente/lado/costas (maioria = o que vale)
+    let dead = false, raf = 0, last = 0, nextBeep = 0
+    let score = -1, ok = false
     let lmk: Awaited<ReturnType<typeof loadPose>> | null = null
+    const fake = import.meta.env.DEV ? (window as unknown as { __fakePose?: (t: number) => Pose | null }).__fakePose : undefined // bots
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick)
       const s = L.current, v = video.current
-      if (!lmk || !v || v.readyState < 2 || !v.videoWidth) return
+      if (!fake && (!lmk || !v || v.readyState < 2 || !v.videoWidth)) return
       const paused = s.hold || s.done || s.angle === 'livre' || now < pauseUntil.current
-      // som (todo frame, pro ritmo ficar certinho)
-      if (paused || score < 0) tone(false)
-      else if (score >= 50) tone(true)
-      else if (score > 0 && now >= nextBeep) { tone(false); beep(2000, 70); hap(10); nextBeep = now + 1100 - 1000 * (score / 50) } // 1,1 s → 0,1 s
-      else if (score === 0) tone(false) // ninguém na frente: silêncio
+      // bips (só com a voz desligada)
+      if (s.voz || paused || score < 0) tone(false)
+      else if (ok) tone(true)
+      else if (score > 0 && now >= nextBeep) { tone(false); beep(2000, 70); hap(10); nextBeep = now + 1100 - 1000 * (score / 100) }
+      else if (score === 0) tone(false)
       if (now - last < 90) return // ~11 fps de detecção
       last = now
-      if (paused) { onSince = 0; score = -1; return }
+      if (paused) { score = -1; ok = false; return }
       try {
         const mirror = s.facing === 'user'
-        const raw = detectVideo(lmk, v, now)
-        const live = raw && toCrop(raw, v.videoWidth, v.videoHeight, mirror)
-        seen.push(orient(live)); if (seen.length > 7) seen.shift()
-        const votes = seen.filter(Boolean) as Ang[]
-        const facing = votes.length >= 3 ? (['frente', 'lado', 'costas'] as Ang[]).sort((a, b) => votes.filter(x => x === b).length - votes.filter(x => x === a).length)[0] : null
-        let r = easyScore(live, s.ref, mirror)
-        // posição errada pra foto da vez (ex.: de frente na foto de lado): não aprova, bip lento e pede pra virar
-        const certo = s.angle === 'costas' ? facing !== 'lado' : facing === s.angle // de costas o detector às vezes "vê" rosto: vale corpo aberto
-        if (r.score > 0 && facing && !certo) r = { ...r, score: 6, ok: false, hint: turnHint(s.angle as Ang) }
-        smooth = r.score === 0 ? 0 : smooth ? smooth * 0.6 + r.score * 0.4 : r.score // tira a tremida da nota
-        score = Math.round(smooth)
-        const ok = score >= 50
-        if (ok) { onSince ||= now } else onSince = 0
-        const on = ok ? Math.min(1, (now - onSince) / HOLD_MS) : 0
-        setSense({ score, hint: ok ? 'Isso! Fica parado' : r.hint, ok, on, live })
-        if (ok && now - onSince >= HOLD_MS) { onSince = 0; tone(false); s.shoot() }
+        let g = guide.current
+        if (!g || g.angle !== s.angle || g.mirror !== mirror) {
+          // ângulo novo depois de uma foto: a guia abre com "Agora, fique de lado / vire de costas"
+          g = guide.current = new Guide(s.angle as Ang, s.ref, mirror, durations(), now, Object.keys(s.shots).length ? turnClip(s.angle as Ang) : undefined)
+          g.ext = speakingUntil // nunca fala por cima da apresentação nem do "Foto tirada! Agora, fique de lado."
+        }
+        const raw = fake ? null : detectVideo(lmk!, v!, now)
+        const live = fake ? fake(now) : raw && toCrop(raw, v!.videoWidth, v!.videoHeight, mirror)
+        const o = g.feed(live, now)
+        if (o.say) {
+          say(o.say, s.voz)
+          const n = o.say === 'n3' ? 3 : o.say === 'n2' ? 2 : o.say === 'n1' ? 1 : 0
+          if (n) { setGcount(n); if (!s.voz) beep(1600, 90) }
+          if (o.say === 'mexeu') setGcount(0)
+        }
+        score = o.score; ok = o.ok
+        setSense({ score: o.score, hint: o.hint, ok: o.ok, on: o.on, live })
+        if (o.shoot) { setGcount(0); tone(false); s.shoot() }
       } catch { /* frame ruim: pula */ }
     }
-    loadPose().then(m => { if (dead) return; lmk = m; raf = requestAnimationFrame(tick) }).catch(() => {})
-    return () => { dead = true; cancelAnimationFrame(raf); tone(false); setSense(null) }
+    loadVoice().catch(() => {}).then(() => {
+      if (dead) return
+      // 1ª vez abrindo a câmera: apresenta
+      if (!Object.keys(L.current.shots).length && L.current.angle === 'frente') say('ini', L.current.voz)
+    })
+    if (fake) raf = requestAnimationFrame(tick)
+    else loadPose().then(m => { if (dead) return; lmk = m; raf = requestAnimationFrame(tick) }).catch(() => {})
+    return () => { dead = true; cancelAnimationFrame(raf); tone(false); setSense(null); setGcount(0); guide.current = null }
   }, [step, facing])
-  useEffect(() => () => { releasePose(); tone(false) }, [])
+  useEffect(() => () => { releasePose(); tone(false); hush() }, [])
   // pose livre: 10 s sozinho, sem clicar em nada
   useEffect(() => {
     if (step !== 'cam' || angle !== 'livre' || shots.livre || err) return
-    const t = setTimeout(() => countdown(10), 1500)
+    const t = setTimeout(() => countdown(10), Math.max(1500, speakingUntil() - performance.now() + 400)) // depois da fala "pose livre"
     return () => clearTimeout(t)
   }, [angle, step]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -154,7 +167,10 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
     const next = { ...shots, [a]: { blob, url: URL.createObjectURL(blob) } }
     setShots(next)
     const rest = ANGLES.filter(x => !next[x])
-    if (!rest.length) { setTimeout(() => setStep('form'), 900); return } // 3 fotos → peso e nota
+    // voz: "Foto tirada!" e logo depois o que vem (vire de lado / de costas / pose livre / pronto)
+    say('foto', voz)
+    if (!rest.length || rest[0] === 'livre') setTimeout(() => say(rest.length ? 'livre' : 'fim', L.current.voz), (durations().foto ?? 0.8) * 1000 + 200)
+    if (!rest.length) { setTimeout(() => setStep('form'), 2600); return } // todas → peso e nota
     pauseUntil.current = performance.now() + PAUSE_MS
     setTimeout(() => setAngle(rest[0]), 700)
     toast(rest[0] === 'livre' ? 'Agora pose livre: 10 segundos' : `Agora de ${rest[0]}`)
@@ -165,11 +181,12 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
     unlockAudio()
     if (timer.current || err) return
     let n = secs
-    setCount(n); beep(1600, 90)
+    const tick = () => { setCount(n); if (voz && n <= 3) say(('n' + n) as 'n3' | 'n2' | 'n1', true); else beep(1600, 90) }
+    tick()
     timer.current = window.setInterval(() => {
       n--
       if (n === 0) { stopTimer(); shoot() }
-      else { setCount(n); beep(1600, 90) }
+      else tick()
     }, 1000)
   }
 
@@ -244,15 +261,15 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
               {sense?.live && <Skel pose={sense.live} cls={'live' + (sense.ok ? ' ok' : '')} />}
             </svg>
             {shots[angle] && <img src={shots[angle]!.url} className="taken" alt="" />}
-            {count > 0 && <div className="count" key={count}>{count}</div>}
+            {(count || gcount) > 0 && <div className="count" key={count || gcount}>{count || gcount}</div>}
             {err && <div className="err">{err}</div>}
           </div>
 
           {/* status: uma frase grande + barra que enche conforme encaixa */}
           <div className={'radar' + (sense?.ok ? ' ok' : '')}>
             <b>{shots[angle] ? '✓ Foto tirada' : angle === 'livre' ? (count ? `Faz a pose! ${count}…` : 'Pose livre: faz a pose que quiser') : sense ? sense.hint : 'Carregando o sensor…'}</b>
-            <i><u style={{ width: `${sense ? (sense.ok ? 100 : sense.score * 2) : 0}%` }} /></i>
-            {sense?.ok && angle !== 'livre' && !shots[angle] && <small>Tirando em {Math.ceil(3 - sense.on * 3)}…</small>}
+            <i><u style={{ width: `${sense ? sense.score : 0}%` }} /></i>
+            {gcount > 0 && angle !== 'livre' && !shots[angle] && <small>Fique parado…</small>}
           </div>
 
           <div className="chips">
@@ -267,7 +284,10 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
             <button className="shoot" onClick={() => countdown(angle === 'livre' ? 10 : 3)} aria-label="Tirar foto agora" disabled={count > 0 || !!err} />
             <button className="ib" onClick={() => { stopTimer(); setFacing(f => (f === 'user' ? 'environment' : 'user')); hap(8) }}>Virar</button>
           </div>
-          <button className="wk" onClick={() => { setTips(true); hap(6) }}>Como funciona?</button>
+          <div className="cam-links">
+            <button className="wk" onClick={() => { const v = !voz; setVoz(v); if (!v) hush(); hap(6); try { localStorage.setItem('frango.voz', v ? '1' : '0') } catch { /* */ } }}>{voz ? '🔊 Voz ligada' : '🔇 Voz desligada (bips)'}</button>
+            <button className="wk" onClick={() => { setTips(true); hap(6) }}>Como funciona?</button>
+          </div>
         </div>
       ) : (
         <div className="sheet">
@@ -302,10 +322,10 @@ export default function CheckIn({ all: data, reload, mutate, toast, close }: Ctx
         <Sheet onClose={closeTips}>
           <h3 className="sheet-h">Igual câmera de ré</h3>
           <ol className="steps">
-            <li><span className="n">1</span><span><b>Apoia o celular em pé</b> mais ou menos na altura do umbigo e liga o volume.</span></li>
-            <li><span className="n">2</span><span><b>Afasta e se encaixa no contorno.</b> Não precisa aparecer o pé: ombro e quadril bastam.</span></li>
-            <li><span className="n">3</span><span><b>Bip lento = longe. Bip rápido = quase.</b> Bip contínuo = certo: fica parado 3 segundos e a foto sai sozinha.</span></li>
-            <li><span className="n">4</span><span>Aí <b>vira de lado</b>, depois <b>de costas</b>. Mesma coisa. As semanas seguintes usam a 1ª foto como referência.</span></li>
+            <li><span className="n">1</span><span><b>Apoia o celular em pé</b> mais ou menos na altura do umbigo e <b>aumenta o volume</b>.</span></li>
+            <li><span className="n">2</span><span><b>Escuta a voz.</b> Ela fala pra onde ir (direita, esquerda, mais perto, mais longe) do <b>teu</b> ponto de vista — não precisa olhar a tela, nem de costas.</span></li>
+            <li><span className="n">3</span><span>No lugar certo ela fala <b>"Perfeito! Fique parado"</b>, conta 3, 2, 1 e a foto sai sozinha.</span></li>
+            <li><span className="n">4</span><span>Aí ela pede <b>de lado</b>, depois <b>de costas</b>. As semanas seguintes usam a 1ª foto como molde, pra ficar sempre igual.</span></li>
             <li><span className="n">5</span><span>Por último, <b>pose livre</b>: o timer de 10 s começa sozinho. Faz a pose que quiser (bíceps, de lado, o que for).</span></li>
           </ol>
           <button className="btn big" onClick={closeTips}>Bora</button>

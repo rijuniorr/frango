@@ -166,7 +166,14 @@ export default function Hoje({ data, reload, mutate, toast }: Ctx) {
             {shown ? (
               <><img src={shown} alt="" /><button className="later" onClick={() => { hap(6); setShot('del') }}>tirar foto</button></>
             ) : (
-              <label className="btn pick-btn"><input type="file" accept="image/*" onChange={pickPhoto} hidden />📷 Foto do treino (opcional)</label>
+              <>
+                <small className="obs-lbl">Foto do treino (opcional)</small>
+                <div className="two">
+                  {/* capture = abre a câmera direto (Android e iPhone); sem capture = galeria */}
+                  <label className="btn pick-btn"><input type="file" accept="image/*" capture="environment" onChange={pickPhoto} hidden />📷 Câmera</label>
+                  <label className="btn pick-btn"><input type="file" accept="image/*" onChange={pickPhoto} hidden />🖼️ Galeria</label>
+                </div>
+              </>
             )}
           </div>
           <button className="btn big" disabled={!pick.length || sending} onClick={mark}>

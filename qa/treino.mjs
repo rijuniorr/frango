@@ -29,7 +29,7 @@ for (const [bt, vp] of [['chromium', { width: 369, height: 800 }], ['chromium', 
 
   ok(`${tag} feed tem posts de treino`, await feed.locator('.day-post').count() > 5)
   ok(`${tag} check-in de hoje do Gabriel (mais recente) fica em cima`, /Gabriel.*check-in/.test(await firstPost()), (await firstPost()).slice(0, 60))
-  ok(`${tag} furou e besteira aparecem`, await feed.locator('.day-post.off').count() > 0 && /besteira/.test(await feed.innerText()))
+  ok(`${tag} furo NÃO aparece, besteira aparece`, !/furou/.test(await feed.innerText()) && /besteira/.test(await feed.innerText()))
 
   const hoje = async () => { await page.locator('.dock button[aria-label="Hoje"]').click(); await page.waitForTimeout(500) }
   const toFeed = async () => { await page.locator('.dock button[aria-label="Feed"]').click(); await page.waitForTimeout(600) }
@@ -40,7 +40,9 @@ for (const [bt, vp] of [['chromium', { width: 369, height: 800 }], ['chromium', 
   ok(`${tag} sheet sem nada sobreposto`, (await overlap(page)).length === 0, (await overlap(page)).join(' | '))
   ok(`${tag} observação vem preenchida`, (await page.locator('.obs').inputValue()) === 'Fiz 18 barras. Bora.')
   await page.locator('.obs').fill('Joguei basquete hoje')
-  await page.locator('.obs-photo input[type=file]').setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png })
+  const ins = page.locator('.obs-photo input[type=file]')
+  ok(`${tag} foto do treino: botão Câmera (abre a câmera) e Galeria`, await ins.count() === 2 && (await ins.nth(0).getAttribute('capture')) === 'environment' && (await ins.nth(1).getAttribute('capture')) === null)
+  await page.locator('.obs-photo input[type=file]').nth(1).setInputFiles({ name: 'a.png', mimeType: 'image/png', buffer: png })
   await page.waitForSelector('.obs-photo img', { timeout: 4000 }).catch(() => {})
   ok(`${tag} foto aparece no sheet`, await page.locator('.obs-photo img').count() === 1)
   ok(`${tag} sheet com foto sem nada sobreposto`, (await overlap(page)).length === 0, (await overlap(page)).join(' | '))

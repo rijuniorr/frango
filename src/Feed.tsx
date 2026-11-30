@@ -18,10 +18,10 @@ export default function Feed(ctx: Ctx) {
   const n = first ? Math.round((monday().getTime() - new Date(first + 'T00:00').getTime()) / (7 * 864e5)) + 1 : 1
   const posted = data.checkins.some(c => c.user_id === data.me && c.week === week)
   const people = ordered(data)
-  // linha do tempo: check-ins + dias marcados (treinou, furou ou comeu besteira), mais novo em cima
+  // linha do tempo: check-ins + dias marcados (treinou ou comeu besteira), mais novo em cima
   const feed = [
     ...data.checkins.map(c => ({ day: iso(new Date(c.created_at)), t: Date.parse(c.created_at) || 0, c, d: undefined as Day | undefined })),
-    ...data.days.filter(d => d.trained != null || d.junk > 0).map(d => ({ day: d.day, t: Date.parse(d.updated_at ?? '') || 0, c: undefined as Checkin | undefined, d })),
+    ...data.days.filter(d => d.trained === true || d.junk > 0 /* furo não vira post: dia de descanso é normal */).map(d => ({ day: d.day, t: Date.parse(d.updated_at ?? '') || 0, c: undefined as Checkin | undefined, d })),
   ].sort((a, b) => (a.day !== b.day ? (a.day < b.day ? 1 : -1) : b.t - a.t)) // por dia; no mesmo dia, o mais recente em cima
 
   return (
@@ -185,14 +185,14 @@ function DayPost({ d, data }: { d: Day; data: Ctx['data'] }) {
   const p = data.profiles.find(x => x.id === d.user_id)
   const kinds = (d.kinds ?? []).map(kindLabel)
   const junk = d.junk > 0 ? `${d.junk} ${d.junk === 1 ? 'besteira' : 'besteiras'}` : ''
-  const what = d.trained ? <>treinou {kinds.length ? <b>{kinds.join(' · ')}</b> : null}</> : d.trained === false ? <>furou o treino</> : <>comeu {junk}</>
+  const what = d.trained ? <>treinou {kinds.length ? <b>{kinds.join(' · ')}</b> : null}</> : <>comeu {junk}</>
   const photo = d.trained && d.photo ? data.urls[d.photo] : undefined
   return (
-    <article className={'card post day-post' + (d.trained === false ? ' off' : d.trained ? ' on' : ' junk')}>
+    <article className={'card post day-post' + (d.trained ? ' on' : ' junk')}>
       <div className="post-top">
         <Avatar name={p?.name ?? '?'} mine={d.user_id === data.me} src={avatarOf(data, d.user_id)} size={36} />
-        <div><p className="day-what"><b>{p?.name}</b> {what}</p><span>{when(d.day)}{d.trained != null && junk ? ' · ' + junk : ''}</span></div>
-        <i className="day-dot" aria-hidden="true">{d.trained ? '✓' : d.trained === false ? '✗' : '🍩'}</i>
+        <div><p className="day-what"><b>{p?.name}</b> {what}</p><span>{when(d.day)}{d.trained && junk ? ' · ' + junk : ''}</span></div>
+        <i className="day-dot" aria-hidden="true">{d.trained ? '✓' : '🍩'}</i>
       </div>
       {d.trained && d.note && <p className="note">“{d.note}”</p>}
       {photo && <img className="day-photo" src={photo} alt="" loading="lazy" />}

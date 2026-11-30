@@ -538,7 +538,9 @@ img { display: block; }
 /* v2.2: treino vira post */
 .pick-btn { background: transparent; color: var(--fg); border: 1px solid var(--line); width: 100%; cursor: pointer; }
 .obs { width: 100%; resize: none; }
-.obs-photo { display: flex; flex-direction: column; gap: 4px; }
+.obs-photo { display: flex; flex-direction: column; gap: 8px; }
+.obs-lbl { color: var(--mut); font-size: 13px; padding-left: 4px; }
+.obs-photo .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .obs-photo img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 18px; }
 .day-post { gap: 10px; }
 .day-what { font-size: 15px; line-height: 1.35; }
@@ -547,3 +549,4 @@ img { display: block; }
 .day-post.on .day-dot { background: var(--g-soft); color: var(--g); }
 .day-post.off .day-dot { background: rgba(255, 80, 80, .14); color: var(--red); }
 .day-photo { width: 100%; max-height: 420px; object-fit: cover; border-radius: 18px; }
+.cam-links { display: flex; gap: 18px; justify-content: center; flex-wrap: wrap; }

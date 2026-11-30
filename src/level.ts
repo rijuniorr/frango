@@ -12,6 +12,7 @@ export function unlockAudio() {
   } catch { /* sem som */ }
 }
 export const audioOn = () => ac?.state === 'running'
+export const audioCtx = () => ac
 // o celular só libera áudio dentro de um toque: QUALQUER toque no app destrava (inclusive o que abre a câmera)
 for (const ev of ['pointerdown', 'touchend', 'click', 'keydown']) addEventListener(ev, unlockAudio, { capture: true, passive: true })
 // bip FINO e ALTO (onda quadrada ~2 kHz: corta o barulho e o alto-falante do celular reproduz bem)
